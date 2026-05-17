@@ -1,0 +1,146 @@
+version: '3.9'
+
+# SSA Production Docker Compose
+# Use with: docker compose -f docker-compose.prod.yml up -d
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: ssa-postgres-prod
+    restart: always
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-ssa}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:-ssa}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - ssa-prod
+    deploy:
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 512M
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-ssa}"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: ssa-redis-prod
+    restart: always
+    volumes:
+      - redis_data:/data
+    networks:
+      - ssa-prod
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 256M
+
+  monitoring:
+    image: ssa-monitoring:latest
+    container_name: ssa-monitoring-prod
+    restart: always
+    env_file:
+      - .env
+    networks:
+      - ssa-prod
+    deploy:
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 512M
+
+  relay:
+    image: ssa-relay:latest
+    container_name: ssa-relay-prod
+    restart: always
+    env_file:
+      - .env
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    devices:
+      - /dev/dri:/dev/dri
+    networks:
+      - ssa-prod
+    deploy:
+      resources:
+        limits:
+          cpus: '2.0'
+          memory: 1G
+
+  discord-bot:
+    image: ssa-discord-bot:latest
+    container_name: ssa-discord-prod
+    restart: always
+    env_file:
+      - .env
+    networks:
+      - ssa-prod
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 256M
+
+  telegram-bot:
+    image: ssa-telegram-bot:latest
+    container_name: ssa-telegram-prod
+    restart: always
+    env_file:
+      - .env
+    networks:
+      - ssa-prod
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 256M
+
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: ssa-prometheus-prod
+    restart: always
+    volumes:
+      - ./config/prometheus.yml:/etc/prometheus/prometheus.yml
+      - prometheus_data:/prometheus
+    networks:
+      - ssa-prod
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 256M
+
+  grafana:
+    image: grafana/grafana:latest
+    container_name: ssa-grafana-prod
+    restart: always
+    ports:
+      - "3000:3000"
+    volumes:
+      - grafana_data:/var/lib/grafana
+    networks:
+      - ssa-prod
+    environment:
+      - GF_SECURITY_ADMIN_USER=${GRAFANA_USER:-admin}
+      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_PASSWORD}
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 256M
+
+volumes:
+  postgres_data:
+  redis_data:
+  prometheus_data:
+  grafana_data:
+
+networks:
+  ssa-prod:
+    driver: bridge

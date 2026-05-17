@@ -1,0 +1,27 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.Python
+
+# Git
+.git/
+.gitignore
+
+# Documentation (not needed in image)
+*.md
+LICENSE
+CONTRIBUTING.md
+
+# Development files
+.env
+.env.*
+docker-compose*.yml
+*.sh
+config/
+backups/
+
+# IDE
+.vscode/
+.idea/

@@ -1,0 +1,17 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  - job_name: 'ssa-services'
+    static_configs:
+      - targets: 
+          - 'monitoring:8001'
+          - 'relay:8002'
+          - 'config:8000'
+    metrics_path: /metrics
+    scrape_interval: 10s
+
+  - job_name: 'docker'
+    static_configs:
+      - targets: ['host.docker.internal:9323']  # Docker daemon metrics if enabled

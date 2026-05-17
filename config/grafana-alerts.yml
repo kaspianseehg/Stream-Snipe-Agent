@@ -1,0 +1,23 @@
+# Example Grafana Alerting Rules for SSA
+# Place this in your Grafana Alerting section or as a file
+
+groups:
+  - name: ssa_alerts
+    rules:
+      - alert: HighRelayCPU
+        expr: container_cpu_usage_seconds_total{name=~"ssa-relay-.*"} > 0.8
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High CPU usage on relay container"
+          description: "Relay {{ $labels.name }} is using high CPU"
+
+      - alert: RelayDown
+        expr: up{job="ssa-services"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "SSA service is down"
+          description: "Service {{ $labels.instance }} is not responding"

@@ -1,0 +1,184 @@
+version: '3.9'
+
+services:
+  # === Core Services ===
+  postgres:
+    image: postgres:16-alpine
+    container_name: ssa-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-ssa}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-ssa_secure_password_change_me}
+      POSTGRES_DB: ${POSTGRES_DB:-ssa}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - ssa-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-ssa}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: ssa-redis
+    restart: unless-stopped
+    volumes:
+      - redis_data:/data
+    networks:
+      - ssa-network
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # === SSA Core Services (Placeholders - will be filled in later phases) ===
+  config:
+    build:
+      context: ./services/config
+      dockerfile: Dockerfile
+    container_name: ssa-config
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    env_file:
+      - .env
+    volumes:
+      - ./config:/app/config
+    networks:
+      - ssa-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  monitoring:
+    build:
+      context: ./services/monitoring
+      dockerfile: Dockerfile
+    container_name: ssa-monitoring
+    restart: unless-stopped
+    depends_on:
+      config:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    env_file:
+      - .env
+    networks:
+      - ssa-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8001/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  relay:
+    build:
+      context: ./services/relay
+      dockerfile: Dockerfile
+    container_name: ssa-relay
+    restart: unless-stopped
+    depends_on:
+      monitoring:
+        condition: service_healthy
+    env_file:
+      - .env
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock  # For dynamic FFmpeg container management
+    devices:
+      - /dev/dri:/dev/dri   # Intel QuickSync hardware acceleration (if available)
+    networks:
+      - ssa-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8002/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  alerts:
+    build:
+      context: ./services/alerts
+      dockerfile: Dockerfile
+    container_name: ssa-alerts
+    restart: unless-stopped
+    depends_on:
+      config:
+        condition: service_healthy
+    env_file:
+      - .env
+    networks:
+      - ssa-network
+
+  # === Bots & Dashboard (Optional but recommended) ===
+  discord-bot:
+    build:
+      context: ./bots/discord
+      dockerfile: Dockerfile
+    container_name: ssa-discord-bot
+    restart: unless-stopped
+    depends_on:
+      config:
+        condition: service_healthy
+    env_file:
+      - .env
+    networks:
+      - ssa-network
+
+  telegram-bot:
+    build:
+      context: ./bots/telegram
+      dockerfile: Dockerfile
+    container_name: ssa-telegram-bot
+    restart: unless-stopped
+    depends_on:
+      config:
+        condition: service_healthy
+    env_file:
+      - .env
+    networks:
+      - ssa-network
+
+  # === Observability (Lightweight - can be disabled) ===
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: ssa-prometheus
+    restart: unless-stopped
+    volumes:
+      - ./config/prometheus.yml:/etc/prometheus/prometheus.yml
+      - prometheus_data:/prometheus
+    networks:
+      - ssa-network
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+
+  grafana:
+    image: grafana/grafana:latest
+    container_name: ssa-grafana
+    restart: unless-stopped
+    depends_on:
+      - prometheus
+    ports:
+      - "3000:3000"
+    volumes:
+      - grafana_data:/var/lib/grafana
+    networks:
+      - ssa-network
+    environment:
+      - GF_SECURITY_ADMIN_USER=${GRAFANA_USER:-admin}
+      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_PASSWORD:-admin}
+
+volumes:
+  postgres_data:
+  redis_data:
+  prometheus_data:
+  grafana_data:
+
+networks:
+  ssa-network:
+    driver: bridge

@@ -1,0 +1,8 @@
+# Example Cron Job for Daily SSA Backup
+# Add this to crontab with: crontab -e
+
+# Run backup every day at 3:00 AM
+0 3 * * * cd /opt/ssa && ./backup.sh >> /var/log/ssa-backup.log 2>&1
+
+# Optional: Keep only last 7 backups
+0 4 * * * find /backups/ssa -name "*.sql" -mtime +7 -delete

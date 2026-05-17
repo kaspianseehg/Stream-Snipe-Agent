@@ -1,0 +1,35 @@
+{
+  "dashboard": {
+    "title": "SSA - Stream Snipe Agent",
+    "tags": ["ssa", "streaming"],
+    "panels": [
+      {
+        "title": "Active Relays",
+        "type": "stat",
+        "targets": [
+          {
+            "expr": "ssa_active_relays"
+          }
+        ]
+      },
+      {
+        "title": "Relay CPU Usage",
+        "type": "graph",
+        "targets": [
+          {
+            "expr": "container_cpu_usage_seconds_total{name=~\"ssa-relay-.*\"}"
+          }
+        ]
+      },
+      {
+        "title": "Events Processed (24h)",
+        "type": "stat",
+        "targets": [
+          {
+            "expr": "ssa_events_total"
+          }
+        ]
+      }
+    ]
+  }
+}
